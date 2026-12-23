@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Global Hate Speech Monitor</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#151e33;--muted:#a8b4ca;--line:#2b3852;--blue:#75aaff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eef3ff;font:15px system-ui,-apple-system,sans-serif}
+main{max-width:1050px;margin:auto;padding:28px 20px}.top{display:flex;justify-content:space-between;gap:16px;align-items:center;flex-wrap:wrap}
+h1{font-size:clamp(25px,4vw,38px);margin:0}p{color:var(--muted);line-height:1.55}.tag{color:#a9c9ff;font-size:12px;border:1px solid #36517c;padding:5px 9px;border-radius:99px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:24px 0}.card,section{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:18px}
+.num{font-size:32px;font-weight:700}.muted{color:var(--muted);font-size:13px}
+form{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}input{flex:1;min-width:220px;background:#0d1528;color:white;border:1px solid #3b4b69;border-radius:9px;padding:13px}
+button{background:var(--blue);color:#071326;border:0;border-radius:9px;padding:12px 18px;font-weight:700;cursor:pointer}
+section{margin:16px 0}h2{font-size:18px;margin:0 0 12px}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px 7px;border-bottom:1px solid var(--line);vertical-align:top;font-size:13px;overflow-wrap:anywhere}
+th{color:var(--muted)}.notice{border-left:3px solid #d6a84d;padding:10px 13px;background:#211e19;color:#e9d9b8;border-radius:5px;font-size:13px}
+#status{margin-top:12px;color:#c4d7ff}.empty{color:var(--muted);padding:14px 0}
+@media(max-width:650px){.cards{grid-template-columns:1fr}main{padding:20px 14px}td,th{font-size:12px}}
+</style></head><body><main>
+<div class="top"><div><h1>Global Hate Speech Monitor</h1><p>Public-web research prototype · contextual review required</p></div><span class="tag">MVP 0.1</span></div>
+<div class="notice">This prototype scans one public webpage at a time. It respects robots.txt and skips pages when permission cannot be confirmed. Keyword matches are not proof of hate speech; context and human review are essential.</div>
+<div class="cards"><div class="card"><div class="muted">Pages checked</div><div class="num" id="pages">0</div></div><div class="card"><div class="muted">Potential matches</div><div class="num" id="matches">0</div></div><div class="card"><div class="muted">Awaiting review</div><div class="num" id="pending">0</div></div></div>
+<section><h2>Scan a public webpage</h2><p>Enter one publicly accessible page URL. Login-only pages, paywalls and restricted sites are not supported.</p>
+<form id="scan"><input id="url" type="url" placeholder="https://example.org/page" required><button id="submit">Scan page</button></form><div id="status" aria-live="polite"></div></section>
+<section><h2>Recent scans</h2><table><thead><tr><th>Page</th><th>Checked</th><th>Potential matches</th><th>Status</th></tr></thead><tbody id="pagesTable"><tr><td colspan="4" class="empty">No scans yet.</td></tr></tbody></table></section>
+<section><h2>Potential detections</h2><table><thead><tr><th>Source page</th><th>Matched text</th><th>Review status</th></tr></thead><tbody id="detectionsTable"><tr><td colspan="3" class="empty">No candidate detections.</td></tr></tbody></table></section>
+<p class="muted">Prototype limitations: the starter rules are deliberately small and are not a validated multilingual classifier. No claim is made that this system covers the entire web.</p>
+</main><script>
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function refresh(){try{let [s,p,d]=await Promise.all([fetch('/api/summary').then(r=>r.json()),fetch('/api/pages').then(r=>r.json()),fetch('/api/detections').then(r=>r.json())]);
+document.querySelector('#pages').textContent=s.pages_checked;document.querySelector('#matches').textContent=s.candidate_detections;document.querySelector('#pending').textContent=s.awaiting_review;
+document.querySelector('#pagesTable').innerHTML=p.length?p.map(x=>`<tr><td>${esc(x.title||x.url)}<br><span class="muted">${esc(x.url)}</span></td><td>${esc(x.checked_at)}</td><td>${x.candidate_count}</td><td>${esc(x.status)}</td></tr>`).join(''):'<tr><td colspan="4" class="empty">No scans yet.</td></tr>';
+document.querySelector('#detectionsTable').innerHTML=d.length?d.map(x=>`<tr><td>${esc(x.page_url)}</td><td>${esc(x.phrase)}</td><td>${esc(x.review_status)}</td></tr>`).join(''):'<tr><td colspan="3" class="empty">No candidate detections.</td></tr>';
+}catch(e){document.querySelector('#status').textContent='Could not load dashboard data.'}}
+document.querySelector('#scan').addEventListener('submit',async e=>{e.preventDefault();let b=document.querySelector('#submit'),st=document.querySelector('#status');b.disabled=true;b.textContent='Scanning…';st.textContent='Checking robots.txt and scanning the page…';
+try{let r=await fetch('/api/scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:document.querySelector('#url').value})});let data=await r.json();if(!r.ok)throw new Error(data.detail||'Scan failed');st.textContent=`Finished: ${data.candidate_detections} potential match(es). ${data.notice}`;await refresh()}catch(err){st.textContent=err.message}finally{b.disabled=false;b.textContent='Scan page'}});
+refresh();
+</script></body></html>
